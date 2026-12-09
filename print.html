@@ -8,7 +8,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <style>
     /* A4, 3 x 4 square cards per sheet, black and white. Print double-sided, "flip on long edge", scale 100%.
-       Front: family drawing (woodcut) + QR code. Back: answer in a double frame.
+       Front: family heads around the QR code. Back: answer in a double frame.
+       The last sheet also holds the eight rule cards (German front, English back; rules_cards.js).
        The drawing lives in private/familie_koepfe.png (never published); without it the front shows the QR code only. */
     :root { --card: 63mm; --ink: #111; }
     @page { size: A4; margin: 0; }
@@ -43,6 +44,23 @@
     .back .title { font-style: italic; font-size: 7.5pt; line-height: 1.25; }
     .back .egg { font-family: system-ui, sans-serif; font-size: 5.8pt; margin-top: 2mm; }
 
+    /* ---------- rule cards: German on the front, English on the back, same double frame ---------- */
+    .rule .frame { position: absolute; inset: 2.5mm; border: 0.4mm solid #222; outline: 0.2mm solid #222; outline-offset: -1.3mm; border-radius: 1.5mm;
+      padding: 3.2mm 3.4mm 4.5mm; display: flex; flex-direction: column; overflow: hidden; font-family: system-ui, "Segoe UI", sans-serif; }
+    .rule .head { font: 700 8pt Georgia, serif; text-align: center; letter-spacing: 0.04em; margin-bottom: 1.4mm; }
+    .rule .head .orn { font-weight: normal; }
+    .rule .txt { font-size: 7.2pt; line-height: 1.3; flex: 1; }
+    .rule .txt p { margin: 0 0 1mm; }
+    .rule .txt ol, .rule .txt ul { margin: 0 0 1mm; padding-left: 3.4mm; }
+    .rule .txt li { margin: 0 0 0.6mm; }
+    .rule .num { position: absolute; bottom: 4.2mm; left: 0; right: 0; text-align: center; font: 5pt system-ui, sans-serif; color: #777; }
+    .rule.title .txt { text-align: center; display: flex; flex-direction: column; align-items: center; }
+    .rule.title .big { font: 13pt Georgia, serif; margin: 0.5mm 0; }
+    .rule.title .qr { width: 21mm; height: 21mm; margin: 1.5mm 0 1mm; }
+    .rule .tl { font-family: Georgia, serif; text-align: center; margin: 0.4mm 0 1mm; }
+    .rule .tl span { border: 0.2mm solid #888; border-radius: 0.8mm; padding: 0 1mm; }
+    .rule .tl span.q { border-style: dashed; }
+
     @media print {
       body { background: #fff; }
       .controls { display: none; }
@@ -59,12 +77,16 @@
   <div id="sheets"></div>
   <script src="config.js?v=20261109l"></script>
   <script src="common.js?v=20261109l"></script>
+  <script src="rules_cards.js?v=20261209a"></script>
   <script>
     (async function () {
       const KZ = window.KZ, el = KZ.el;
       const PER = 12, COLS = 3;
       const PHOTO = "private/familie_koepfe.png";
-      const cards = await KZ.loadCards();
+      const gameCards = await KZ.loadCards();
+      // The eight rule cards fill free places on the last sheet (650 game cards leave 10).
+      const RULES = window.KZ_RULE_CARDS;
+      const cards = gameCards.concat(RULES.de.map((de, i) => ({ rule: i, de, en: RULES.en[i] })));
       const controls = document.getElementById("controls");
       const base = KZ.baseUrl();
       if (!KZ.config.BASE_URL || /\/\/(127\.0\.0\.1|localhost)/.test(base)) {
@@ -74,7 +96,7 @@
       const hasPhoto = await new Promise((res) => { const i = new Image(); i.onload = () => res(true); i.onerror = () => res(false); i.src = PHOTO; });
       if (!hasPhoto) document.body.classList.add("no-photo");
       controls.append(el("div", { class: hasPhoto ? "ok" : "warn" }, hasPhoto
-        ? `Familienbild gefunden. ${cards.length} Karten auf ${Math.ceil(cards.length / PER)} Blättern (${2 * Math.ceil(cards.length / PER)} Seiten).`
+        ? `Familienbild gefunden. ${gameCards.length} Spielkarten + ${RULES.de.length} Regelkarten auf ${Math.ceil(cards.length / PER)} Blättern (${2 * Math.ceil(cards.length / PER)} Seiten).`
         : "Ohne Familienbild (Datei private/familie_koepfe.png fehlt): Die Vorderseiten zeigen nur den QR-Code. Zum Drucken die Seite auf dem eigenen Computer öffnen."));
 
       function qrSvg(text) {
@@ -82,6 +104,12 @@
         qr.addData(text);
         qr.make();
         return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+      }
+
+      function ruleCard(r, i) {
+        const card = el("div", { class: "card rule" + (r.title ? " title" : "") });
+        card.innerHTML = `<div class="frame">${r.h ? `<div class="head"><span class="orn">♪</span> ${r.h}</div>` : ""}<div class="txt">${r.html.replace("{QR}", qrSvg(base))}</div></div><div class="num">${i + 1} / ${RULES.de.length}</div>`;
+        return card;
       }
 
       const sheets = document.getElementById("sheets");
@@ -92,6 +120,7 @@
         const front = el("div", { class: "sheet" });
         for (const c of chunk) {
           if (!c) { front.append(el("div", { class: "card empty" })); continue; }
+          if (c.rule !== undefined) { front.append(ruleCard(c.de, c.rule)); continue; }
           const qr = el("div", { class: "qr" });
           qr.innerHTML = qrSvg(KZ.cardUrl(c.id));
           front.append(el("div", { class: "card front" },
@@ -107,6 +136,7 @@
           const row = chunk.slice(r * COLS, r * COLS + COLS).reverse();
           for (const c of row) {
             if (!c) { back.append(el("div", { class: "card empty" })); continue; }
+            if (c.rule !== undefined) { back.append(ruleCard(c.en, c.rule)); continue; }
             back.append(el("div", { class: "card back" }, el("div", { class: "frame" },
               el("div", { class: "composer" }, c.composer),
               el("div", { class: "year" }, String(c.year)),
@@ -129,6 +159,10 @@
           f.querySelector(".year").style.fontSize = 30 * Math.max(scale, 0.8) + "pt";
         }
         if (f.scrollHeight > f.clientHeight + 1) f.dataset.overflow = "1";
+      }
+      for (const f of document.querySelectorAll(".rule .frame")) {
+        const t = f.querySelector(".txt"); let size = 7.2;
+        while (f.scrollHeight > f.clientHeight + 0.5 && size > 5) { size -= 0.1; t.style.fontSize = size + "pt"; }
       }
       window.KZ_PRINT_READY = true;
     })();

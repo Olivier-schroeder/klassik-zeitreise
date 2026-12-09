@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Spielregeln A5</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <style id="page-size">@page { size: A5; margin: 0; }</style>
+  <style>
+    /* The rules from rules.html, laid out on A5 pages without folding: one sheet per part
+       (German, English, Technik), printed double-sided. ?a4 puts two copies of each A5 page side by side
+       on A4 landscape: cut each sheet once in the middle, which gives two identical sets. */
+    :root { --gold: #b8892f; --ink: #1d1d24; --soft: #f6f1e6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e9e6df; color: var(--ink); font-family: "Segoe UI", system-ui, sans-serif; }
+    .controls { padding: 16px; max-width: 297mm; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+    .controls a { color: #1d2030; }
+    .controls button { font: 600 16px system-ui, sans-serif; padding: 10px 18px; border-radius: 999px; border: 0; background: #1d2030; color: #fff; cursor: pointer; align-self: flex-start; }
+    .info { background: #fff; border-left: 4px solid #3f8f52; padding: 8px 12px; }
+
+    .a5 { width: 148mm; height: 210mm; padding: 10mm 11mm 10mm; background: #fff; position: relative; overflow: hidden; font-size: 8.7pt; line-height: 1.34; }
+    #out > .a5 { margin: 0 auto 8mm; page-break-after: always; break-after: page; }
+    .sheet { width: 297mm; height: 210mm; margin: 0 auto 8mm; display: flex; background: #fff; position: relative; page-break-after: always; break-after: page; }
+    .sheet::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 0.2mm dashed #aaa; }
+    .pno { position: absolute; bottom: 5mm; left: 0; right: 0; text-align: center; font-size: 7pt; color: #999; }
+
+    h1 { font-family: Georgia, serif; font-weight: normal; font-size: 19pt; margin: 0; line-height: 1.15; }
+    h1 .orn { color: var(--gold); }
+    .sub { color: #666; margin: 1mm 0 3mm; font-size: 9pt; }
+    h2 { font-size: 9.5pt; margin: 3mm 0 0.8mm; color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; }
+    p { margin: 0 0 1.8mm; }
+    ol, ul { margin: 0 0 1.8mm; padding-left: 5mm; }
+    li { margin: 0.4mm 0; }
+    .box { background: var(--soft); border-left: 3px solid var(--gold); padding: 1.8mm 3mm; margin: 1.8mm 0; }
+    .timeline { display: flex; align-items: center; gap: 1.6mm; margin: 1.6mm 0 0.8mm; font-family: Georgia, serif; }
+    .tl-card { border: 1px solid #cfc6b3; border-radius: 1.6mm; padding: 1mm 2.4mm; background: #fff; font-size: 9.5pt; }
+    .tl-card.new { border: 2px dashed var(--gold); color: var(--gold); }
+    .tl-arrow { color: #999; font-size: 8pt; }
+    .small { font-size: 7.8pt; color: #666; }
+    .qr svg { width: 100%; height: 100%; display: block; }
+    .qr-corner { float: right; margin: 0 0 1mm 4mm; width: 19mm; text-align: center; font-size: 6.5pt; color: #666; line-height: 1.2; }
+    .qr-corner .qr { width: 19mm; height: 19mm; margin-bottom: 1mm; }
+    .qr-row { display: flex; gap: 4mm; align-items: center; margin: 1.6mm 0 1mm; }
+    .qr-row .qr { width: 22mm; height: 22mm; flex: none; }
+    .qr-float { float: right; width: 18mm; height: 18mm; margin: 0 0 1mm 3mm; }
+    .url { font-family: Consolas, "Courier New", monospace; font-size: 7.8pt; }
+    .lang { font-size: 7.5pt; color: #999; letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 1mm; }
+
+    @media print {
+      body { background: #fff; }
+      .controls { display: none; }
+      #out > .a5, .sheet { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <strong>Spielregeln drucken, ohne Falten</strong>
+    <span id="howto"></span>
+    <div class="info" id="info">Wird aufgebaut …</div>
+    <button onclick="window.print()">Drucken / als PDF speichern</button>
+  </div>
+  <div id="out"></div>
+  <script>
+    (async function () {
+      const A4 = new URLSearchParams(location.search).has("a4");
+      document.getElementById("page-size").textContent = A4 ? "@page { size: A4 landscape; margin: 0; }" : "@page { size: A5; margin: 0; }";
+      document.getElementById("howto").innerHTML = A4
+        ? `Auf <b>A4 quer</b>, doppelseitig, „an der kurzen Kante spiegeln“, Skalierung 100 %. Jedes Blatt einmal an der gestrichelten Linie durchschneiden: Das ergibt zwei gleiche Sätze A5-Blätter. <a href="?">A5-Papier statt dessen</a>`
+        : `Auf <b>A5-Papier</b>, doppelseitig, „an der langen Kante spiegeln“, Skalierung 100 %. Nichts falten. <a href="?a4">Nur A4-Papier da?</a>`;
+
+      const src = await (await fetch("rules.html", { cache: "no-store" })).text();
+      const doc = new DOMParser().parseFromString(src, "text/html");
+      const qr = (url) => { const q = qrcode(0, "M"); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
+      const out = document.getElementById("out");
+
+      // Flatten a section into a list of blocks that can move between pages.
+      function blocks(section) {
+        const list = [];
+        const walk = (node) => {
+          for (const ch of [...node.children]) {
+            if (ch.classList.contains("cols") || ch.classList.contains("admin") || (ch.tagName === "DIV" && ch.parentElement.classList.contains("cols"))) {
+              if (ch.getAttribute("lang") === "en" && ch.querySelector("h2") === null) list.push(Object.assign(document.createElement("div"), { className: "lang", textContent: "English" }));
+              walk(ch);
+            } else if (ch.classList.contains("qr-row") && ch.querySelector(".cols")) {
+              const q = ch.querySelector(".qr"); q.className = "qr qr-float"; list.push(q);
+              walk(ch.querySelector(".cols"));
+            } else list.push(ch);
+          }
+        };
+        walk(section);
+        return list.map((b) => document.importNode(b, true));
+      }
+
+      const pages = [];
+      function newPage() { const p = document.createElement("div"); p.className = "a5"; out.append(p); pages.push(p); return p; }
+      const fits = (p) => p.scrollHeight <= p.clientHeight + 0.5;
+
+      for (const section of doc.querySelectorAll("section.page")) {
+        if (pages.length % 2) newPage();              // every part starts on the front of a new sheet
+        let page = newPage();
+        for (const b of blocks(section)) {
+          page.append(b);
+          if (fits(page)) continue;
+          b.remove();
+          // A list that does not fit as a whole is split item by item.
+          if ((b.tagName === "OL" || b.tagName === "UL") && b.children.length > 1) {
+            const rest = b.cloneNode(false); let start = Number(b.getAttribute("start") || 1);
+            page.append(b);
+            while (!fits(page) && b.children.length > 1) { rest.prepend(b.lastElementChild); }
+            if (fits(page)) { start += b.children.length; if (b.tagName === "OL") rest.setAttribute("start", start); page = newPage(); page.append(rest); continue; }
+            b.remove(); while (rest.firstElementChild) b.append(rest.firstElementChild);
+          }
+          const carry = [];
+          while (page.lastElementChild && page.lastElementChild.tagName === "H2") { const h = page.lastElementChild; h.remove(); carry.unshift(h); }
+          page = newPage();
+          page.append(...carry, b);
+        }
+      }
+      if (pages.length % 2) newPage();
+
+      out.querySelectorAll(".qr[data-url]").forEach((box) => (box.innerHTML = qr(box.dataset.url)));
+      pages.forEach((p, i) => p.append(Object.assign(document.createElement("div"), { className: "pno", textContent: p.childElementCount ? `${i + 1}` : "" })));
+      const overflow = pages.filter((p) => !fits(p)).length;
+
+      if (A4) {
+        const copies = pages.map((p) => {
+          const s = document.createElement("div"); s.className = "sheet";
+          s.append(p, p.cloneNode(true));
+          return s;
+        });
+        out.replaceChildren(...copies);
+      }
+      document.getElementById("info").textContent =
+        `${pages.length} A5-Seiten = ${pages.length / 2} Blätter (Deutsch, Englisch, Technik)` +
+        (A4 ? `, auf ${pages.length} A4-Seiten = ${pages.length / 2} A4-Blätter, je zweimal.` : ".") +
+        (overflow ? ` Achtung: ${overflow} Seite(n) zu voll.` : "");
+      window.KZ_RULES_READY = true;
+    })();
+  </script>
+</body>
+</html>
