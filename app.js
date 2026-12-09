@@ -294,6 +294,8 @@
     KZ.webPlayer.activate(); // inside the tap: unlocks audio for the in-browser player
     stopAll();
     KZ.openScanner((text) => {
+      // The rules card in the box links to the rules page: open it instead of reporting an unknown card.
+      if (String(text).startsWith(KZ.baseUrl()) && /rules(_a5)?\.html/.test(text)) { location.href = text; return; }
       const id = KZ.parseCardId(text);
       openCard(id, true);
     });

@@ -36,6 +36,17 @@
     .admin .qr { width: 26mm; height: 26mm; flex: none; }
     .url { font-family: Consolas, "Courier New", monospace; font-size: 9pt; white-space: nowrap; }
     @media print { body { background: #fff; } .page { margin: 0; } }
+    /* phones (the rules card in the box links here): one column, no fixed A4 size */
+    @media screen and (max-width: 800px) {
+      body { background: #fff; }
+      .page { width: auto; min-height: 0; margin: 0; padding: 18px 16px 24px; font-size: 15px; line-height: 1.45; border-bottom: 6px solid #e9e6df; }
+      h1 { font-size: 26px; } .sub { font-size: 14px; } h2 { font-size: 14px; margin-top: 18px; }
+      .cols { grid-template-columns: 1fr; gap: 0; }
+      .qr-corner, .qr-row > .qr, .admin .qr { display: none; }
+      .qr-row { display: block; }
+      .url, b[style] { white-space: normal !important; word-break: break-all; }
+      .small { font-size: 13px; }
+    }
   </style>
 </head>
 <body>
