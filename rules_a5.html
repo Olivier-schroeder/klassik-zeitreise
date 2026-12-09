@@ -9,8 +9,8 @@
   <style id="page-size">@page { size: A5; margin: 0; }</style>
   <style>
     /* The rules from rules.html, laid out on A5 pages without folding: one sheet per part
-       (German, English, Technik), printed double-sided. ?a4 puts two copies of each A5 page side by side
-       on A4 landscape: cut each sheet once in the middle, which gives two identical sets. */
+       (German, English, Technik), printed double-sided. ?a4 puts two A5 sheets side by side on A4 landscape
+       (each page once); flipped on the short edge, the backs swap sides, so they are placed mirrored. */
     :root { --gold: #b8892f; --ink: #1d1d24; --soft: #f6f1e6; }
     * { box-sizing: border-box; }
     body { margin: 0; background: #e9e6df; color: var(--ink); font-family: "Segoe UI", system-ui, sans-serif; }
@@ -67,7 +67,7 @@
       const A4 = new URLSearchParams(location.search).has("a4");
       document.getElementById("page-size").textContent = A4 ? "@page { size: A4 landscape; margin: 0; }" : "@page { size: A5; margin: 0; }";
       document.getElementById("howto").innerHTML = A4
-        ? `Auf <b>A4 quer</b>, doppelseitig, „an der kurzen Kante spiegeln“, Skalierung 100 %. Jedes Blatt einmal an der gestrichelten Linie durchschneiden: Das ergibt zwei gleiche Sätze A5-Blätter. <a href="?">A5-Papier statt dessen</a>`
+        ? `Auf <b>A4 quer</b>, doppelseitig, „an der kurzen Kante spiegeln“, Skalierung 100 %. Jedes Blatt einmal an der gestrichelten Linie durchschneiden: Das ergibt die A5-Blätter Deutsch, Englisch und Technik (die leere Hälfte wegwerfen). <a href="?">A5-Papier statt dessen</a>`
         : `Auf <b>A5-Papier</b>, doppelseitig, „an der langen Kante spiegeln“, Skalierung 100 %. Nichts falten. <a href="?a4">Nur A4-Papier da?</a>`;
 
       const src = await (await fetch("rules.html", { cache: "no-store" })).text();
@@ -125,16 +125,24 @@
       const overflow = pages.filter((p) => !fits(p)).length;
 
       if (A4) {
-        const copies = pages.map((p) => {
-          const s = document.createElement("div"); s.className = "sheet";
-          s.append(p, p.cloneNode(true));
-          return s;
-        });
-        out.replaceChildren(...copies);
+        // A5 sheet = [front, back]. Two A5 sheets per A4 sheet: front [a | b], back [b | a]
+        // (turning the paper over on the short edge swaps left and right).
+        const blank = () => Object.assign(document.createElement("div"), { className: "a5" });
+        const a5sheets = [];
+        for (let i = 0; i < pages.length; i += 2) a5sheets.push([pages[i], pages[i + 1]]);
+        const sides = [];
+        for (let i = 0; i < a5sheets.length; i += 2) {
+          const a = a5sheets[i], b = a5sheets[i + 1] || [blank(), blank()];
+          const front = document.createElement("div"); front.className = "sheet"; front.append(a[0], b[0]);
+          const back = document.createElement("div"); back.className = "sheet"; back.append(b[1], a[1]);
+          sides.push(front, back);
+        }
+        out.replaceChildren(...sides);
+        var a4sheets = sides.length / 2;
       }
       document.getElementById("info").textContent =
         `${pages.length} A5-Seiten = ${pages.length / 2} Blätter (Deutsch, Englisch, Technik)` +
-        (A4 ? `, auf ${pages.length} A4-Seiten = ${pages.length / 2} A4-Blätter, je zweimal.` : ".") +
+        (A4 ? `, auf ${a4sheets} A4-Blättern (doppelseitig).` : ".") +
         (overflow ? ` Achtung: ${overflow} Seite(n) zu voll.` : "");
       window.KZ_RULES_READY = true;
     })();
