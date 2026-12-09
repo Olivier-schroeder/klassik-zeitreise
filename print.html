@@ -9,7 +9,7 @@
   <style>
     /* A4, 3 x 4 square cards per sheet, black and white. Print double-sided, "flip on long edge", scale 100%.
        Front: family drawing (woodcut) + QR code. Back: answer in a double frame.
-       The drawing lives in private/familie2_skizze.png (never published); without it the front shows the QR code only. */
+       The drawing lives in private/familie_koepfe.png (never published); without it the front shows the QR code only. */
     :root { --card: 63mm; --ink: #111; }
     @page { size: A4; margin: 0; }
     * { box-sizing: border-box; }
@@ -25,18 +25,14 @@
     .empty::after { display: none; }
     .qr svg { width: 100%; height: 100%; display: block; }
 
-    /* ---------- front ("oben & unten"): drawing on top, upside-down copy below, QR in the middle ---------- */
-    .front .img { position: absolute; left: 0; width: 63mm; height: 18mm; overflow: hidden; }
-    .front .img.top { top: 0; }
-    .front .img.bottom { top: 45mm; }
-    .front .img img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; display: block; }
-    .front .img.bottom img { transform: rotate(180deg); }
-    .front .qr { position: absolute; left: 18mm; top: 18mm; width: 27mm; height: 27mm; padding: 2mm; background: #fff; }
+    /* ---------- front (Musterkarte v3): eight heads around a large QR code, name on both edges ---------- */
+    .front .heads { position: absolute; left: 50%; top: 50%; width: 63.5mm; height: 63.5mm; transform: translate(-50%, -50%); }
+    .front .heads img { width: 100%; height: 100%; display: block; }
+    .front .qr { position: absolute; left: 18mm; top: 18mm; width: 27mm; height: 27mm; padding: 2mm; }
     .front .name { position: absolute; top: 42mm; font: 700 4.2pt system-ui, sans-serif; letter-spacing: 0.25em; white-space: nowrap; }
     .front .name.l { left: 2.5mm; transform: rotate(-90deg); transform-origin: 0 0; }
     .front .name.r { right: 2.5mm; transform: rotate(90deg); transform-origin: 100% 0; }
-    body.no-photo .front .img { display: none; }
-    body.no-photo .front .qr { width: 36mm; height: 36mm; left: 13.5mm; top: 13.5mm; }
+    body.no-photo .front .heads { display: none; }
 
     /* ---------- back (design A) ---------- */
     .back .frame { position: absolute; inset: 2.5mm; border: 0.4mm solid #222; outline: 0.2mm solid #222; outline-offset: -1.3mm; border-radius: 1.5mm;
@@ -67,7 +63,7 @@
     (async function () {
       const KZ = window.KZ, el = KZ.el;
       const PER = 12, COLS = 3;
-      const PHOTO = "private/familie2_skizze.png";
+      const PHOTO = "private/familie_koepfe.png";
       const cards = await KZ.loadCards();
       const controls = document.getElementById("controls");
       const base = KZ.baseUrl();
@@ -79,7 +75,7 @@
       if (!hasPhoto) document.body.classList.add("no-photo");
       controls.append(el("div", { class: hasPhoto ? "ok" : "warn" }, hasPhoto
         ? `Familienbild gefunden. ${cards.length} Karten auf ${Math.ceil(cards.length / PER)} Blättern (${2 * Math.ceil(cards.length / PER)} Seiten).`
-        : "Ohne Familienbild (Datei private/familie2_skizze.png fehlt): Die Vorderseiten zeigen nur den QR-Code. Zum Drucken die Seite auf dem eigenen Computer öffnen."));
+        : "Ohne Familienbild (Datei private/familie_koepfe.png fehlt): Die Vorderseiten zeigen nur den QR-Code. Zum Drucken die Seite auf dem eigenen Computer öffnen."));
 
       function qrSvg(text) {
         const qr = qrcode(0, "M");
@@ -99,8 +95,7 @@
           const qr = el("div", { class: "qr" });
           qr.innerHTML = qrSvg(KZ.cardUrl(c.id));
           front.append(el("div", { class: "card front" },
-            hasPhoto ? el("div", { class: "img top" }, el("img", { src: PHOTO, alt: "" })) : null,
-            hasPhoto ? el("div", { class: "img bottom" }, el("img", { src: PHOTO, alt: "" })) : null,
+            hasPhoto ? el("div", { class: "heads" }, el("img", { src: PHOTO, alt: "" })) : null,
             qr,
             el("div", { class: "name l" }, KZ.gameName.toUpperCase()),
             el("div", { class: "name r" }, KZ.gameName.toUpperCase())));
