@@ -11,7 +11,7 @@ window.KZ_CONFIG = {
   // Shared Spotify playlist for favourite pieces (heart button while a piece is playing).
   // Only the plain playlist ID, e.g. "37i9dQZF1DX...": this file is public, so never paste an
   // invitation link here (it contains a secret "pt=" part). Empty = no heart button.
-  FAVORITES_PLAYLIST: "",
+  FAVORITES_PLAYLIST: "5w7g8SXyN9fjwtki4Q34lV",
 
   GAME_NAME: "Klassik-Zeitreise",
 };
