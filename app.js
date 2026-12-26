@@ -26,6 +26,7 @@
     resumeAt: 0, // position to continue from after a "pause"
     account: null, // Spotify account the game is connected with
     devices: null, // device list while choosing one by hand
+    fav: {}, // heart button of the current card: {state, text}
   };
 
   // ---------- rendering ----------
@@ -73,6 +74,7 @@
         el("button", { class: "btn", onclick: scan }, "Nächste Karte")
       )
     );
+    if (KZ.favorites.enabled() && spotify.isLoggedIn()) parts.push(favoriteBox());
     if (S.revealed) {
       parts.push(
         el(
@@ -90,6 +92,69 @@
       );
     }
     return parts;
+  }
+
+  // Saves the current piece to the shared playlist. Never shows a title: the round may still be running.
+  function favoriteBox() {
+    const f = S.fav;
+    if (f.state === "ask")
+      return el(
+        "div",
+        { class: "panel stack" },
+        el("p", {}, "Damit das Spiel Stücke in eure gemeinsame Playlist legen darf, braucht es einmal deine Erlaubnis bei Spotify. Danach geht es mit dieser Karte weiter."),
+        el("button", { class: "btn btn-primary", onclick: allowFavorites }, "Bei Spotify erlauben"),
+        el("button", { class: "btn btn-ghost", onclick: () => setFav(f, null) }, "Abbrechen")
+      );
+    if (f.state === "saved" || f.state === "already")
+      return el(
+        "p",
+        { class: "status fav-saved", role: "status" },
+        f.state === "saved" ? "♥ In der Playlist gespeichert" : "♥ Schon in der Playlist",
+        f.state === "saved" ? [" · ", el("button", { class: "link", onclick: undoFavorite }, "rückgängig")] : null
+      );
+    return el(
+      "div",
+      { class: "stack fav" },
+      el("button", { class: "btn btn-fav", disabled: f.state === "busy", onclick: saveFavorite }, f.state === "busy" ? "♥ Moment …" : "♡ Stück merken"),
+      f.text ? el("p", { class: "status", role: "alert" }, f.text) : null
+    );
+  }
+
+  function setFav(f, state, text) {
+    f.state = state;
+    f.text = text || "";
+    if (S.fav === f) render(); // the next card may already be open
+  }
+
+  const FAV_ERRORS = {
+    login: "Die Spotify-Verbindung ist abgelaufen. Bitte neu verbinden.",
+    denied: "Dieses Spotify-Konto darf die Playlist nicht ändern. Nimm zuerst in der Spotify-App die Einladung zur Playlist an.",
+    missing: "Die gemeinsame Playlist wurde nicht gefunden.",
+    busy: "Spotify hat gerade zu viele Anfragen. Bitte gleich nochmal versuchen.",
+  };
+
+  async function changeFavorite(action, doneState, failState) {
+    const card = S.card, f = S.fav;
+    if (!card || f.state === "busy") return;
+    if (!KZ.favorites.permitted()) return setFav(f, "ask");
+    setFav(f, "busy");
+    try {
+      const uri = await spotify.resolveUri(card);
+      if (!uri) return setFav(f, failState, "Kein passender Titel auf Spotify gefunden.");
+      const r = await KZ.favorites[action](uri);
+      if (r.ok) return setFav(f, r.already ? "already" : doneState);
+      if (r.reason === "permission") return setFav(f, "ask");
+      setFav(f, failState, FAV_ERRORS[r.reason] || "Das hat nicht geklappt. Spotify sagt: " + (r.detail || "unbekannter Fehler"));
+    } catch (e) {
+      setFav(f, failState, "Das hat nicht geklappt. Ist das Handy online?");
+    }
+  }
+  const saveFavorite = () => changeFavorite("add", "saved", null);
+  const undoFavorite = () => changeFavorite("remove", null, null);
+
+  function allowFavorites() {
+    KZ.session.set("kz.pendingFav", S.card.id); // saved automatically after coming back
+    spotify.login(currentReturnUrl(), { playlists: true });
   }
 
   function spotifyBox() {
@@ -303,7 +368,7 @@
 
   function openCard(id, autoplay) {
     const card = S.cards.find((c) => c.id === id);
-    Object.assign(S, { card: null, mode: null, started: false, playing: false, busy: false, status: "", problem: null, revealed: false });
+    Object.assign(S, { card: null, mode: null, started: false, playing: false, busy: false, status: "", problem: null, revealed: false, fav: {} });
     if (!card) {
       S.problem = { kind: "unknown", text: "Diese Karte gehört nicht zum Spiel (oder der Code war nicht lesbar)." };
       render();
@@ -492,7 +557,7 @@
   (async function init() {
     let cardId = KZ.parseCardId(location.href);
     const redirect = await spotify.handleRedirect();
-    if (redirect && redirect.error) S.problem = { kind: "error", text: redirect.error };
+    if (redirect && redirect.error && !redirect.returnTo) S.problem = { kind: "error", text: redirect.error };
     if (redirect && redirect.returnTo) {
       // Spotify always returns to this page; go back to the page that started the login.
       const back = new URL(redirect.returnTo, location.href);
@@ -514,6 +579,11 @@
     if (cardId) {
       const problem = S.problem;
       openCard(cardId, true);
+      const pending = KZ.session.get("kz.pendingFav");
+      KZ.session.del("kz.pendingFav");
+      if (pending === cardId && redirect && !redirect.error && S.card && KZ.favorites.permitted()) saveFavorite();
+      // Permission declined: say so next to the heart button, the music goes on.
+      if (redirect && redirect.error && redirect.returnTo) setFav(S.fav, null, redirect.error);
       if (problem && !S.problem) {
         S.problem = problem;
         render();

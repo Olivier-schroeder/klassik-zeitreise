@@ -75,6 +75,12 @@
   const TOKEN_URL = "https://accounts.spotify.com/api/token";
   const API = "https://api.spotify.com/v1";
   const SCOPES = "user-modify-playback-state user-read-playback-state user-read-private streaming user-read-email";
+  // Extra permissions for the heart button; asked for only when someone uses it for the first time.
+  const PLAYLIST_SCOPES = "playlist-modify-private playlist-modify-public playlist-read-private";
+  const hasScopes = (scopes) => {
+    const have = String((KZ.local.get("kz.token") || {}).scope || "").split(" ");
+    return scopes.split(" ").every((s) => have.includes(s));
+  };
   const clientId = () => (CFG.SPOTIFY_CLIENT_ID || "").trim();
   // One redirect address for every page: the game's folder (index.html).
   const redirectUri = () => new URL("./", location.href).href;
@@ -118,23 +124,24 @@
     isLoggedIn: () => {
       const t = KZ.local.get("kz.token") || {};
       if (!t.refresh_token) return false;
-      const have = String(t.scope || "").split(" ");
-      if (!SCOPES.split(" ").every((s) => have.includes(s))) {
+      if (!hasScopes(SCOPES)) {
         KZ.local.del("kz.token");
         return false;
       }
       return true;
     },
 
-    async login(returnTo) {
+    // opts.playlists: also ask for the playlist permission (remembered, so later logins keep it).
+    async login(returnTo, opts = {}) {
+      const withPlaylists = opts.playlists || KZ.local.get("kz.playlists");
       const verifier = randomString(64);
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
       const state = randomString(16);
-      KZ.session.set("kz.pkce", { verifier, state, returnTo: returnTo || location.href });
+      KZ.session.set("kz.pkce", { verifier, state, returnTo: returnTo || location.href, playlists: !!opts.playlists });
       const q = new URLSearchParams({
         response_type: "code",
         client_id: clientId(),
-        scope: SCOPES,
+        scope: SCOPES + (withPlaylists ? " " + PLAYLIST_SCOPES : ""),
         redirect_uri: redirectUri(),
         code_challenge_method: "S256",
         code_challenge: b64url(new Uint8Array(digest)),
@@ -158,7 +165,12 @@
       const pkce = KZ.session.get("kz.pkce");
       KZ.session.del("kz.pkce");
       history.replaceState(null, "", location.pathname);
-      if (p.has("error")) return { error: "Spotify-Anmeldung abgebrochen (" + p.get("error") + ")" };
+      if (p.has("error")) {
+        // Permission for the heart button declined: the old login still works, so go back to the card.
+        if (pkce && pkce.playlists && pkce.state === p.get("state"))
+          return { error: "Ohne die Erlaubnis kann das Stück nicht in der Playlist gespeichert werden.", returnTo: pkce.returnTo };
+        return { error: "Spotify-Anmeldung abgebrochen (" + p.get("error") + ")" };
+      }
       if (!pkce || pkce.state !== p.get("state")) return { error: "Anmeldung abgelaufen, bitte nochmal verbinden." };
       try {
         await tokenRequest({
@@ -171,6 +183,7 @@
       } catch (e) {
         return { error: e.message };
       }
+      if (hasScopes(PLAYLIST_SCOPES)) KZ.local.set("kz.playlists", true);
       return { returnTo: pkce.returnTo };
     },
 
@@ -466,6 +479,50 @@
       return r.ok;
     },
   });
+
+  // ---------- shared playlist for favourite pieces ----------
+  // Accepts the plain ID, a playlist link or a "spotify:playlist:" address.
+  const playlistId = () => {
+    const m = String(CFG.FAVORITES_PLAYLIST || "").trim().match(/^(?:.*playlist[/:])?([A-Za-z0-9]{16,})(?:\?.*)?$/);
+    return m ? m[1] : null;
+  };
+  KZ.favorites = {
+    enabled: () => !!playlistId(),
+    permitted: () => hasScopes(PLAYLIST_SCOPES),
+
+    // true/false, or null if the playlist cannot be read.
+    async contains(uri) {
+      for (let offset = 0; offset < 10000; offset += 100) {
+        const r = await spotify.api("GET", "/playlists/" + playlistId() + "/items?limit=100&offset=" + offset);
+        if (!r.ok) return null;
+        const page = await r.json();
+        for (const row of page.items || []) {
+          const t = row && (row.item || row.track);
+          // Spotify may swap in another edition of the same recording ("linked_from" is the original).
+          if (t && (t.uri === uri || (t.linked_from && t.linked_from.uri === uri))) return true;
+        }
+        if (!page.next) return false;
+      }
+      return false;
+    },
+
+    // {ok, already} or {ok:false, reason: "permission" | "login" | "denied" | "missing" | "busy" | "error", detail}
+    async add(uri) {
+      const known = await KZ.favorites.contains(uri);
+      if (known) return { ok: true, already: true };
+      return KZ.favorites._result(await spotify.api("POST", "/playlists/" + playlistId() + "/items", { uris: [uri] }));
+    },
+    async remove(uri) {
+      return KZ.favorites._result(await spotify.api("DELETE", "/playlists/" + playlistId() + "/items", { items: [{ uri }] }));
+    },
+    async _result(r) {
+      if (r && r.ok) return { ok: true };
+      if (!r || r.status === 401) return { ok: false, reason: "login" };
+      const detail = await spotify.apiError(r);
+      if (r.status === 403) return { ok: false, reason: /scope/i.test(detail) ? "permission" : "denied", detail };
+      return { ok: false, reason: { 404: "missing", 429: "busy" }[r.status] || "error", detail: r.status + " " + detail };
+    },
+  };
 
   // Diagnostics: the last Spotify exchanges (method, path, status, short answer), shown under
   // "Technische Details" when something goes wrong. No tokens or personal data beyond device names.

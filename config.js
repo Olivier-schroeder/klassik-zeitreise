@@ -8,5 +8,10 @@ window.KZ_CONFIG = {
   // Empty = the address the page is currently opened at (fine for local testing).
   BASE_URL: "https://olivier-schroeder.github.io/klassik-zeitreise/",
 
+  // Shared Spotify playlist for favourite pieces (heart button while a piece is playing).
+  // Only the plain playlist ID, e.g. "37i9dQZF1DX...": this file is public, so never paste an
+  // invitation link here (it contains a secret "pt=" part). Empty = no heart button.
+  FAVORITES_PLAYLIST: "",
+
   GAME_NAME: "Klassik-Zeitreise",
 };
