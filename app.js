@@ -129,7 +129,7 @@
   const FAV_ERRORS = {
     login: "Die Spotify-Verbindung ist abgelaufen. Bitte neu verbinden.",
     denied: "Dieses Spotify-Konto darf die Playlist nicht ändern. Nimm zuerst in der Spotify-App die Einladung zur Playlist an.",
-    missing: "Die gemeinsame Playlist wurde nicht gefunden.",
+    missing: "Dieses Spotify-Konto kann die gemeinsame Playlist nicht öffnen. Nimm zuerst in der Spotify-App mit demselben Konto (steht unten auf der Seite) die Einladung zur Playlist an.",
     busy: "Spotify hat gerade zu viele Anfragen. Bitte gleich nochmal versuchen.",
   };
 
